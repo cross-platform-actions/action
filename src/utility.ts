@@ -68,6 +68,14 @@ export function mebibytes(memory: string): number | undefined {
   }
 }
 
+export function capMemory(memory: string, maximumMebibytes: number): string {
+  const requested = mebibytes(memory)
+
+  if (requested === undefined || requested <= maximumMebibytes) return memory
+
+  return `${maximumMebibytes}M`
+}
+
 export function getOrThrow<Key, Value>(
   map: ReadonlyMap<Key, Value>,
   key: Key
