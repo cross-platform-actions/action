@@ -239,6 +239,8 @@ jobs:
             uname: sparc64
             timeout: 30
 
+          - name: i386
+
         host:
           - name: ubuntu-latest
             work_directory: /home/runner/work/action/action
@@ -288,6 +290,28 @@ jobs:
 
           - version: '9.2'
             architecture: { name: sparc64 }
+
+          # i386 images exist only for 11.0 and newer.
+          - version: '10.2'
+            architecture: { name: i386 }
+
+          - version: '10.1'
+            architecture: { name: i386 }
+
+          - version: '10.0'
+            architecture: { name: i386 }
+
+          - version: '9.5'
+            architecture: { name: i386 }
+
+          - version: '9.4'
+            architecture: { name: i386 }
+
+          - version: '9.3'
+            architecture: { name: i386 }
+
+          - version: '9.2'
+            architecture: { name: i386 }
 
     steps:
       - name: Checkout
