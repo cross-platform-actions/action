@@ -676,8 +676,8 @@ fi
         // was never generated, and PasswordAuthentication doesn't cover
         // keyboard-interactive.
         const lines = [
-            'StrictHostKeyChecking=accept-new',
             `Host ${this.cpaHost}`,
+            'StrictHostKeyChecking=accept-new',
             `Port ${this.operatingSystem.ssHostPort}`,
             `IdentityFile ${this.privateSshKey}`,
             'PasswordAuthentication no',
@@ -690,7 +690,9 @@ fi
             // connection before the guest does.
             'ConnectTimeout 10'
         ].join('\n');
-        fs.appendFileSync(path.join(this.sshDirectory, 'config'), `${lines}\n`);
+        const configPath = path.join(this.sshDirectory, 'config');
+        const prefix = fs.existsSync(configPath) && fs.statSync(configPath).size > 0 ? '\n' : '';
+        fs.appendFileSync(configPath, `${prefix}${lines}\n`);
     }
     setupAuthorizedKeys() {
         const authorizedKeysPath = path.join(this.sshDirectory, 'authorized_keys');
