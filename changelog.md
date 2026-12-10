@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Add support for OpenIndiana ([#20](https://github.com/cross-platform-actions/action/issues/20))
 
+### Fixed
+- Scope `StrictHostKeyChecking=accept-new` inside the `Host` block written to
+    `~/.ssh/config` and separate it from existing entries
+    ([#175](https://github.com/cross-platform-actions/action/pull/175)).
+    Previously it was written before `Host`, so any preceding `Host` block in
+    `~/.ssh/config` captured it and left the VM host on the default `ask`
+    policy, causing `Host key verification failed.` errors. When `~/.ssh/config`
+    was empty, it also applied globally instead of only to the VM
+
 ## [1.8.0] - 2026-11-18
 ### Added
 - Add support for OmniOS r151060
