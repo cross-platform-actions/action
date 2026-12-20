@@ -18,6 +18,8 @@ import {
   DefaultVmFileSystemSynchronizer,
   commandToShellString
 } from '../vm_file_system_synchronizer'
+import {RunnerDiskFullRecord} from '../disk_full/runner_disk_full_record'
+import {fullDiskExitTrap} from '../disk_full/full_disk_exit_trap'
 import * as input from './input'
 import * as shell from './shell'
 import {Timings} from '../timings'
@@ -32,6 +34,7 @@ export class Action {
   readonly operatingSystem: os.OperatingSystem
   readonly inputHashPath = '/tmp/cross-platform-actions-input-hash'
   readonly input = new input.Input()
+  readonly runnerDiskFullRecord: RunnerDiskFullRecord
 
   private readonly cpaHost: string
   private readonly resourceDisk: ResourceDisk
@@ -41,7 +44,8 @@ export class Action {
   private readonly privateSshKeyName = 'id_ed25519'
   private readonly targetDiskName = 'disk.raw'
 
-  constructor() {
+  constructor(runnerDiskFullRecord = new RunnerDiskFullRecord()) {
+    this.runnerDiskFullRecord = runnerDiskFullRecord
     this.cpaHost = vmModule.Vm.cpaHost
     this.host = hostModule.Host.create()
     this.tempPath = fs.mkdtempSync('/tmp/resources')
@@ -61,6 +65,14 @@ export class Action {
   }
 
   async run(): Promise<void> {
+    try {
+      await this.runInVm()
+    } catch (error: unknown) {
+      throw this.runnerDiskFullRecord.errorToReport(error)
+    }
+  }
+
+  private async runInVm(): Promise<void> {
     core.startGroup('Setting up VM')
     core.debug('Running action')
     core.info(`Host CPU: ${new HostCpu()}`)
@@ -558,6 +570,8 @@ class InitialImplementation implements Implementation {
 
     const script = `#!/usr/bin/env sh
 set -eu
+
+${fullDiskExitTrap(this.action.runnerDiskFullRecord)}
 
 # Extra environment variables to forward to the VM, populated by the
 # --environment-variables flag. Variables declared via the action's

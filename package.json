@@ -9,8 +9,9 @@
     "format": "prettier --write '**/*.ts'",
     "format-check": "prettier --check '**/*.ts'",
     "lint": "eslint 'src/**/*.ts'",
-    "package": "npm run package:main && npm run package:post",
+    "package": "npm run package:main && npm run package:watcher && npm run package:post",
     "package:main": "ncc build --source-map --license licenses.txt",
+    "package:watcher": "ncc build lib/disk_full/main.js --source-map -o dist/disk_full_watcher",
     "package:post": "cp post/main.mjs dist/post.mjs",
     "test": "./bin/node ./node_modules/jasmine/bin/jasmine.js",
     "all": "npm run build && npm run format && npm run lint && npm run package && npm test"

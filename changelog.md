@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `~/.ssh/config` captured it and left the VM host on the default `ask`
     policy, causing `Host key verification failed.` errors. When `~/.ssh/config`
     was empty, it also applied globally instead of only to the VM
+- A job no longer hangs until it times out when the runner runs out of disk
+    space for the VM's disk image. QEMU paused the VM, which left the command
+    running inside it waiting forever. The VM is now stopped, its disk image is
+    deleted to give the runner its disk space back, and the step fails with an
+    error saying that the runner ran out of disk space, both in the action's
+    own step and in later steps that use `cpa.sh`
 
 ## [1.8.0] - 2026-11-18
 ### Added

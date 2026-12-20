@@ -4,9 +4,12 @@ import {ExecExecutor, Executor, getOrDefaultOrThrow} from './utility'
 import {Clock, SystemClock} from './clock'
 import * as vm from './vm'
 import {Input} from './action/input'
+import {DiskFullWatcherProcess} from './disk_full/watcher_process'
 
 export abstract class Vm extends vm.Vm {
   static readonly sshPort = 2847
+
+  private readonly diskFullWatcher: DiskFullWatcherProcess
 
   constructor(
     hypervisorDirectory: fs.PathLike,
@@ -15,7 +18,8 @@ export abstract class Vm extends vm.Vm {
     input: Input,
     configuration: vm.Configuration,
     executor: Executor = new ExecExecutor(),
-    clock: Clock = new SystemClock()
+    clock: Clock = new SystemClock(),
+    diskFullWatcher: DiskFullWatcherProcess = new DiskFullWatcherProcess()
   ) {
     super(
       hypervisorDirectory,
@@ -27,6 +31,12 @@ export abstract class Vm extends vm.Vm {
       executor,
       clock
     )
+    this.diskFullWatcher = diskFullWatcher
+  }
+
+  override async run(): Promise<void> {
+    await this.diskFullWatcher.start(this.configuration.diskImage.toString())
+    await super.run()
   }
 
   protected override async getIpAddress(): Promise<string> {
@@ -49,6 +59,7 @@ export abstract class Vm extends vm.Vm {
 
       '-display', 'none',
       '-monitor', 'none',
+      ...this.diskFullWatcher.qemuFlags,
       '-serial', `file:${vm.Vm.logFile}`,
       // '-nographic',
 

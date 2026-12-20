@@ -52,18 +52,21 @@ const os_factory = __importStar(__nccwpck_require__(133));
 const resource_disk_1 = __importDefault(__nccwpck_require__(7102));
 const vmModule = __importStar(__nccwpck_require__(2772));
 const vm_file_system_synchronizer_1 = __nccwpck_require__(8544);
+const runner_disk_full_record_1 = __nccwpck_require__(4444);
+const full_disk_exit_trap_1 = __nccwpck_require__(9804);
 const input = __importStar(__nccwpck_require__(1099));
 const shell = __importStar(__nccwpck_require__(9044));
 const timings_1 = __nccwpck_require__(7915);
 const utility = __importStar(__nccwpck_require__(2857));
 const child_process_1 = __nccwpck_require__(2081);
 class Action {
-    constructor() {
+    constructor(runnerDiskFullRecord = new runner_disk_full_record_1.RunnerDiskFullRecord()) {
         this.timings = new timings_1.Timings();
         this.inputHashPath = '/tmp/cross-platform-actions-input-hash';
         this.input = new input.Input();
         this.privateSshKeyName = 'id_ed25519';
         this.targetDiskName = 'disk.raw';
+        this.runnerDiskFullRecord = runnerDiskFullRecord;
         this.cpaHost = vmModule.Vm.cpaHost;
         this.host = hostModule.Host.create();
         this.tempPath = fs.mkdtempSync('/tmp/resources');
@@ -75,6 +78,16 @@ class Action {
         this.publicSshKey = `${this.privateSshKey}.pub`;
     }
     run() {
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                yield this.runInVm();
+            }
+            catch (error) {
+                throw this.runnerDiskFullRecord.errorToReport(error);
+            }
+        });
+    }
+    runInVm() {
         return __awaiter(this, void 0, void 0, function* () {
             core.startGroup('Setting up VM');
             core.debug('Running action');
@@ -432,6 +445,8 @@ class InitialImplementation {
             : '';
         const script = `#!/usr/bin/env sh
 set -eu
+
+${(0, full_disk_exit_trap_1.fullDiskExitTrap)(this.action.runnerDiskFullRecord)}
 
 # Extra environment variables to forward to the VM, populated by the
 # --environment-variables flag. Variables declared via the action's
@@ -1621,6 +1636,186 @@ class Deadline {
 }
 exports.Deadline = Deadline;
 //# sourceMappingURL=deadline.js.map
+
+/***/ }),
+
+/***/ 9804:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.fullDiskExitTrap = void 0;
+const vm_file_system_synchronizer_1 = __nccwpck_require__(8544);
+const runner_disk_full_record_1 = __nccwpck_require__(4444);
+function fullDiskExitTrap(record) {
+    const path = (0, vm_file_system_synchronizer_1.commandToShellString)({ program: record.path, args: [] });
+    const report = (0, vm_file_system_synchronizer_1.commandToShellString)({
+        program: 'echo',
+        args: [`::error::${runner_disk_full_record_1.RunnerDiskFullRecord.message}`]
+    });
+    return `report_full_runner_disk() {
+  status=$?
+  if [ "$status" -ne 0 ] && [ -e ${path} ]; then
+    ${report}
+  fi
+  exit "$status"
+}
+trap report_full_runner_disk EXIT`;
+}
+exports.fullDiskExitTrap = fullDiskExitTrap;
+//# sourceMappingURL=full_disk_exit_trap.js.map
+
+/***/ }),
+
+/***/ 4444:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    Object.defineProperty(o, k2, { enumerable: true, get: function() { return m[k]; } });
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.RunnerDiskFullRecord = void 0;
+const fs = __importStar(__nccwpck_require__(7147));
+class RunnerDiskFullRecord {
+    constructor(path = RunnerDiskFullRecord.defaultPath) {
+        this.path = path;
+    }
+    get isPresent() {
+        return fs.existsSync(this.path);
+    }
+    save() {
+        fs.writeFileSync(this.path, '');
+    }
+    clear() {
+        fs.rmSync(this.path, { force: true });
+    }
+    errorToReport(failure) {
+        return this.isPresent ? Error(RunnerDiskFullRecord.message) : failure;
+    }
+}
+exports.RunnerDiskFullRecord = RunnerDiskFullRecord;
+RunnerDiskFullRecord.defaultPath = '/tmp/cross-platform-actions-disk-full';
+RunnerDiskFullRecord.message = "The runner ran out of disk space for the VM's disk image, so the VM was " +
+    'stopped and its disk image deleted. The disk image grows on the runner ' +
+    'as the guest writes to its disk. Free up disk space on the runner ' +
+    'before the VM starts, or use a runner with more disk space.';
+//# sourceMappingURL=runner_disk_full_record.js.map
+
+/***/ }),
+
+/***/ 4547:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    Object.defineProperty(o, k2, { enumerable: true, get: function() { return m[k]; } });
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DiskFullWatcherProcess = exports.DetachedNodeLauncher = void 0;
+const fs = __importStar(__nccwpck_require__(7147));
+const path = __importStar(__nccwpck_require__(1017));
+const child_process_1 = __nccwpck_require__(2081);
+const clock_1 = __nccwpck_require__(9948);
+const deadline_1 = __nccwpck_require__(5383);
+const runner_disk_full_record_1 = __nccwpck_require__(4444);
+class DetachedNodeLauncher {
+    constructor(script = DetachedNodeLauncher.bundledScript) {
+        this.script = script;
+    }
+    launch(args) {
+        (0, child_process_1.spawn)(process.execPath, [this.script, ...args], {
+            detached: true,
+            stdio: 'ignore'
+        }).unref();
+    }
+}
+exports.DetachedNodeLauncher = DetachedNodeLauncher;
+DetachedNodeLauncher.bundledScript = path.join(__dirname, 'disk_full_watcher', 'index.js');
+class DiskFullWatcherProcess {
+    constructor({ socketPath = DiskFullWatcherProcess.defaultSocketPath, record = new runner_disk_full_record_1.RunnerDiskFullRecord(), launcher = new DetachedNodeLauncher(), clock = new clock_1.SystemClock() } = {}) {
+        this.socketPath = socketPath;
+        this.record = record;
+        this.launcher = launcher;
+        this.clock = clock;
+    }
+    get qemuFlags() {
+        return ['-qmp', `unix:${this.socketPath}`];
+    }
+    start(diskImage) {
+        return __awaiter(this, void 0, void 0, function* () {
+            this.record.clear();
+            fs.rmSync(this.socketPath, { force: true });
+            this.launcher.launch([this.socketPath, this.record.path, diskImage]);
+            yield this.waitUntilListening();
+        });
+    }
+    waitUntilListening() {
+        return __awaiter(this, void 0, void 0, function* () {
+            const deadline = new deadline_1.Deadline(DiskFullWatcherProcess.startTimeout, this.clock);
+            while (!this.isListening) {
+                if (deadline.hasPassed)
+                    throw this.notListeningError;
+                yield deadline.sleepAtMost(100);
+            }
+        });
+    }
+    get isListening() {
+        return fs.existsSync(this.socketPath);
+    }
+    get notListeningError() {
+        return Error(`The disk space watcher did not listen on ${this.socketPath} ` +
+            `within ${DiskFullWatcherProcess.startTimeout} seconds`);
+    }
+}
+exports.DiskFullWatcherProcess = DiskFullWatcherProcess;
+DiskFullWatcherProcess.defaultSocketPath = '/tmp/cross-platform-actions-qmp.sock';
+DiskFullWatcherProcess.startTimeout = 10;
+//# sourceMappingURL=watcher_process.js.map
 
 /***/ }),
 
@@ -3871,9 +4066,20 @@ exports.resolve = exports.Vm = void 0;
 const utility_1 = __nccwpck_require__(2857);
 const clock_1 = __nccwpck_require__(9948);
 const vm = __importStar(__nccwpck_require__(2772));
+const watcher_process_1 = __nccwpck_require__(4547);
 class Vm extends vm.Vm {
-    constructor(hypervisorDirectory, resourcesDirectory, arch, input, configuration, executor = new utility_1.ExecExecutor(), clock = new clock_1.SystemClock()) {
+    constructor(hypervisorDirectory, resourcesDirectory, arch, input, configuration, executor = new utility_1.ExecExecutor(), clock = new clock_1.SystemClock(), diskFullWatcher = new watcher_process_1.DiskFullWatcherProcess()) {
         super(hypervisorDirectory, resourcesDirectory, 'qemu', arch, input, configuration, executor, clock);
+        this.diskFullWatcher = diskFullWatcher;
+    }
+    run() {
+        const _super = Object.create(null, {
+            run: { get: () => super.run }
+        });
+        return __awaiter(this, void 0, void 0, function* () {
+            yield this.diskFullWatcher.start(this.configuration.diskImage.toString());
+            yield _super.run.call(this);
+        });
     }
     getIpAddress() {
         return __awaiter(this, void 0, void 0, function* () {
@@ -3893,6 +4099,7 @@ class Vm extends vm.Vm {
             ...this.networkFlags,
             '-display', 'none',
             '-monitor', 'none',
+            ...this.diskFullWatcher.qemuFlags,
             '-serial', `file:${vm.Vm.logFile}`,
             // '-nographic',
             ...this.bootFlags,

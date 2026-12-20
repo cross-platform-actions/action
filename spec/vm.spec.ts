@@ -1,4 +1,3 @@
-import {Clock} from '../src/clock'
 import {Configuration, Vm} from '../src/vm'
 import {Executor} from '../src/utility'
 import {Host} from '../src/host'
@@ -7,26 +6,11 @@ import * as arch from '../src/architectures/factory'
 import * as archKind from '../src/architectures/kind'
 import * as os from '../src/operating_systems/kind'
 import '../src/operating_systems/netbsd/netbsd'
+import {FakeClock} from './support/fake_clock'
 
 class TestVm extends Vm {
   protected get command(): string[] {
     return []
-  }
-}
-
-class FakeClock implements Clock {
-  private time = 0
-
-  now(): number {
-    return this.time
-  }
-
-  async sleep(milliseconds: number): Promise<void> {
-    this.advance(milliseconds)
-  }
-
-  advance(milliseconds: number): void {
-    this.time += milliseconds
   }
 }
 

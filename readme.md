@@ -527,6 +527,25 @@ env IGNORE_OSVERSION=yes pkg install <package>
 
 Where `<package>` is the name of the package to install.
 
+### The Runner Ran Out of Disk Space
+
+#### Issue
+
+A step fails with the error: "The runner ran out of disk space for the VM's
+disk image, so the VM was stopped and its disk image deleted".
+
+The VM's disk image is stored on the runner as a sparse file. It starts out
+small and grows as the guest writes to its disk, and it never shrinks again,
+not even when the guest deletes files. The guest's disk can be larger than the
+free space on the runner. When the runner's disk fills up, QEMU stops the VM.
+The action then stops QEMU, deletes the disk image to give the runner its disk
+space back, and fails the step. The VM can't be used for the rest of the job.
+
+#### Solution
+
+Free up disk space on the runner before the action starts the VM, by removing
+software the job doesn't need, or use a runner with more disk space.
+
 ## Security
 
 To report a security vulnerability, follow the guidelines described in the

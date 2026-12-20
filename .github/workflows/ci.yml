@@ -661,6 +661,77 @@ jobs:
         shell: cpa.sh {0}
         run: dmesg | grep -i avx2
 
+  fill-runner-disk:
+    timeout-minutes: 10
+    name: Fill the runner disk from the VM (expected to fail)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start VM
+        uses: ./
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '15.0'
+
+      - name: Write a command that fills the VM's disk
+        run: echo 'dd if=/dev/zero of=fill bs=1m' > fill_vm_disk.sh
+
+      - name: Fill the runner disk from the VM using cpa.sh
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          df -h "$RUNNER_TEMP"
+          sudo tune2fs -l "$(findmnt -n -o SOURCE --target "$RUNNER_TEMP")" | grep -i 'block count' || true
+          filler="$HOME/filler"
+          [ "$(stat -f -c %i "$HOME")" = "$(stat -f -c %i "$RUNNER_TEMP")" ]
+          space_left_for_the_vm=$((2 * 1024 * 1024 * 1024))
+          free_blocks=$(stat -f -c %f "$RUNNER_TEMP")
+          block_size=$(stat -f -c %S "$RUNNER_TEMP")
+          filler_size=$((free_blocks * block_size - space_left_for_the_vm))
+          sudo fallocate -l "$filler_size" "$filler"
+          status=0
+          cpa.sh fill_vm_disk.sh || status=$?
+          df -h "$RUNNER_TEMP"
+          sudo rm "$filler"
+          exit "$status"
+
+      - name: Synchronize files to the stopped VM
+        uses: ./
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '15.0'
+
+  test-full-runner-disk:
+    timeout-minutes: 2
+    name: Test that a full runner disk fails the job
+    runs-on: ubuntu-slim
+    needs: fill-runner-disk
+    if: ${{ !cancelled() }}
+    permissions:
+      actions: read
+
+    steps:
+      - name: Check how the job that filled the disk failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          job_id=$(gh api --paginate "$jobs" \
+            --jq '.jobs[] | select(.name == "Fill the runner disk from the VM (expected to fail)") | .id')
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" \
+            > fill_runner_disk.log
+          message="The runner ran out of disk space for the VM's disk image"
+          grep -F -e "$message" -e 'No space left on device' fill_runner_disk.log | sed 's/##\[/# [/g'
+          [ "$(grep -cF "$message" fill_runner_disk.log)" -eq 2 ]
+
   test-shutdown-vm-parameter:
     timeout-minutes: 5
     name: 'Test the deprecated shutdown_vm parameter: ${{ matrix.data.value }}'
