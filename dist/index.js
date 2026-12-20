@@ -2620,6 +2620,7 @@ var __importStar = (this && this.__importStar) || function (mod) {
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
+var FreeBsd_1;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const path = __importStar(__nccwpck_require__(1017));
 const core = __importStar(__nccwpck_require__(2186));
@@ -2628,7 +2629,7 @@ const qemu_vm_1 = __nccwpck_require__(9250);
 const os = __importStar(__nccwpck_require__(9385));
 const resource_disk_1 = __nccwpck_require__(7102);
 const version_1 = __importDefault(__nccwpck_require__(8217));
-let FreeBsd = class FreeBsd extends os.OperatingSystem {
+let FreeBsd = FreeBsd_1 = class FreeBsd extends os.OperatingSystem {
     get hypervisorUrl() {
         return this.hypervisor.getResourceUrl(this.architecture);
     }
@@ -2637,6 +2638,9 @@ let FreeBsd = class FreeBsd extends os.OperatingSystem {
     }
     get virtualMachineImageReleaseVersion() {
         return version_1.default.operating_system.freebsd;
+    }
+    get imageFileExtension() {
+        return FreeBsd_1.bundleFileExtension;
     }
     get linuxDiskFileCreator() {
         return new resource_disk_1.LinuxDiskFileCreator.FdiskDiskFileCreator();
@@ -2654,7 +2658,7 @@ let FreeBsd = class FreeBsd extends os.OperatingSystem {
         return new qemuVmClass(hypervisorDirectory, resourcesDirectory, this.architecture, input, config);
     }
 };
-FreeBsd = __decorate([
+FreeBsd = FreeBsd_1 = __decorate([
     factory_1.operatingSystem
 ], FreeBsd);
 exports["default"] = FreeBsd;
@@ -4721,7 +4725,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const version = {
     operating_system: {
         dragonflybsd: 'v0.0.2',
-        freebsd: 'v0.17.0',
+        freebsd: 'v0.18.0',
         haiku: 'v0.2.0',
         midnightbsd: 'v0.0.1',
         netbsd: 'v1.3.0',

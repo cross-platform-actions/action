@@ -26,6 +26,14 @@ describe('FreeBSD OperatingSystem', () => {
     resourcesDiskImage: ''
   }
 
+  it('downloads a bundled image from the FreeBSD builder', () => {
+    expect(freebsd.virtualMachineImageUrl).toEqual(
+      'https://github.com/cross-platform-actions/freebsd-builder/' +
+        `releases/download/${freebsd.virtualMachineImageReleaseVersion}/` +
+        'freebsd-0.0.0-x86-64.tar.zst'
+    )
+  })
+
   describe('createVirtualMachine', () => {
     it('creates a virtual machine with the correct configuration', () => {
       const vm = freebsd.createVirtualMachine(

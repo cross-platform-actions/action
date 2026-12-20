@@ -25,6 +25,10 @@ export default class FreeBsd extends os.OperatingSystem {
     return versions.operating_system.freebsd
   }
 
+  protected override get imageFileExtension(): string {
+    return FreeBsd.bundleFileExtension
+  }
+
   override get linuxDiskFileCreator(): LinuxDiskFileCreator {
     return new LinuxDiskFileCreator.FdiskDiskFileCreator()
   }
