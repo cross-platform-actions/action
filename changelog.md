@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Add support for FreeBSD 15.2 ([#176](https://github.com/cross-platform-actions/action/issues/176))
 - Add support for OpenIndiana ([#20](https://github.com/cross-platform-actions/action/issues/20))
 
 ### Changed
