@@ -10,16 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add support for FreeBSD 15.2 ([#176](https://github.com/cross-platform-actions/action/issues/176))
 - Add support for OpenIndiana ([#20](https://github.com/cross-platform-actions/action/issues/20))
 - Add support for NetBSD on i386 ([#35](https://github.com/cross-platform-actions/action/issues/35))
+- Add GCC 14, the default system compiler, to the OpenIndiana image. It's also
+    available as `cc`
 
 ### Changed
 - Download FreeBSD images as a zstd compressed tar holding a raw disk image
     instead of as qcow2, which is a smaller download
     ([#151](https://github.com/cross-platform-actions/action/issues/151))
-- Increase the VM disk of FreeBSD and NetBSD from 12 GB to 256 GB, more than a
-    runner has free, so a job that fills the disk runs out of space on the
-    runner, where the action detects it, before it does inside the VM
-    ([#111](https://github.com/cross-platform-actions/action/issues/111)).
+- Increase the VM disk of FreeBSD, NetBSD and OpenIndiana from 12 GB to 256 GB,
+    more than a runner has free, so a job that fills the disk runs out of space
+    on the runner, where the action detects it, before it does inside the VM
+    ([#111](https://github.com/cross-platform-actions/action/issues/111),
+    [#172](https://github.com/cross-platform-actions/action/issues/172)).
     NetBSD on VAX keeps its smaller disk
+- Remove downloaded packages after a successful `pkg install` on OpenIndiana, to
+    save disk space
 
 ### Fixed
 - Scope `StrictHostKeyChecking=accept-new` inside the `Host` block written to

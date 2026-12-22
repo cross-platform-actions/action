@@ -4875,7 +4875,7 @@ const version = {
         netbsd: 'v1.4.0',
         openbsd: 'v0.15.0',
         omnios: 'v0.3.0',
-        openindiana: 'v0.0.1'
+        openindiana: 'v0.1.0'
     },
     resources: 'v2.1.0',
     simh: 'v0.0.1'
