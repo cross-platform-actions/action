@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Add support for FreeBSD 15.2 ([#176](https://github.com/cross-platform-actions/action/issues/176))
 - Add support for OpenIndiana ([#20](https://github.com/cross-platform-actions/action/issues/20))
+- Add support for NetBSD on i386 ([#35](https://github.com/cross-platform-actions/action/issues/35))
 
 ### Changed
 - Download FreeBSD images as a zstd compressed tar holding a raw disk image
