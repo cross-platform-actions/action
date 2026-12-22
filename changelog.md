@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## [Unreleased]
+
+## [1.9.0] - 2026-12-22
 ### Added
 - Add support for FreeBSD 15.2 ([#176](https://github.com/cross-platform-actions/action/issues/176))
 - Add support for OpenIndiana ([#20](https://github.com/cross-platform-actions/action/issues/20))
@@ -515,7 +517,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release
 
-[Unreleased]: https://github.com/cross-platform-actions/action/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/cross-platform-actions/action/compare/v1.9.0...HEAD
+
+[1.9.0]: https://github.com/cross-platform-actions/action/compare/v1.8.0...v1.9.0
 
 [1.8.0]: https://github.com/cross-platform-actions/action/compare/v1.7.0...v1.8.0
 
