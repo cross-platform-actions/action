@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## [Unreleased]
+### Added
+- Add support for MidnightBSD 4.1.1
+
+### Changed
+- Download MidnightBSD images as a zstd compressed tar holding a raw disk image
+    instead of as qcow2, which is a smaller download
+    ([#151](https://github.com/cross-platform-actions/action/issues/151))
+- Increase the MidnightBSD VM disk from 12 GB to 256 GB, more than a runner has
+    free, so a job that fills the disk runs out of space on the runner, where
+    the action detects it, before it does inside the VM
+    ([#111](https://github.com/cross-platform-actions/action/issues/111))
 
 ## [1.9.0] - 2026-12-22
 ### Added

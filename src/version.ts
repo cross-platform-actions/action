@@ -3,7 +3,7 @@ const version = {
     dragonflybsd: 'v0.0.2',
     freebsd: 'v0.18.0',
     haiku: 'v0.2.0',
-    midnightbsd: 'v0.0.1',
+    midnightbsd: 'v0.1.0',
     netbsd: 'v1.4.0',
     openbsd: 'v0.15.0',
     omnios: 'v0.3.0',

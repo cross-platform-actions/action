@@ -57,6 +57,14 @@ describe('MidnightBSD OperatingSystem', () => {
     resourcesDiskImage: ''
   }
 
+  it('downloads a bundled image from the MidnightBSD builder', () => {
+    expect(midnightbsd.virtualMachineImageUrl).toEqual(
+      'https://github.com/cross-platform-actions/midnightbsd-builder/' +
+        `releases/download/${midnightbsd.virtualMachineImageReleaseVersion}/` +
+        'midnightbsd-0.0.0-x86-64.tar.zst'
+    )
+  })
+
   describe('createVirtualMachine', () => {
     it('creates a virtual machine with the correct configuration', () => {
       let qemuVmSpy = spyOn(midnightbsdQemuVm, 'Vm')

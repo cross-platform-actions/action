@@ -11,6 +11,10 @@ export default class MidnightBsd extends Qemu {
     return versions.operating_system.midnightbsd
   }
 
+  protected override get imageFileExtension(): string {
+    return MidnightBsd.bundleFileExtension
+  }
+
   get vmClass(): Class<QemuVm> {
     return qemu_vm.Vm
   }

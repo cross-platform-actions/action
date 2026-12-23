@@ -2985,20 +2985,24 @@ var __importStar = (this && this.__importStar) || function (mod) {
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
+var MidnightBsd_1;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const factory_1 = __nccwpck_require__(133);
 const version_1 = __importDefault(__nccwpck_require__(8217));
 const qemu_1 = __nccwpck_require__(1526);
 const qemu_vm = __importStar(__nccwpck_require__(9126));
-let MidnightBsd = class MidnightBsd extends qemu_1.Qemu {
+let MidnightBsd = MidnightBsd_1 = class MidnightBsd extends qemu_1.Qemu {
     get virtualMachineImageReleaseVersion() {
         return version_1.default.operating_system.midnightbsd;
+    }
+    get imageFileExtension() {
+        return MidnightBsd_1.bundleFileExtension;
     }
     get vmClass() {
         return qemu_vm.Vm;
     }
 };
-MidnightBsd = __decorate([
+MidnightBsd = MidnightBsd_1 = __decorate([
     factory_1.operatingSystem
 ], MidnightBsd);
 exports["default"] = MidnightBsd;
@@ -4871,7 +4875,7 @@ const version = {
         dragonflybsd: 'v0.0.2',
         freebsd: 'v0.18.0',
         haiku: 'v0.2.0',
-        midnightbsd: 'v0.0.1',
+        midnightbsd: 'v0.1.0',
         netbsd: 'v1.4.0',
         openbsd: 'v0.15.0',
         omnios: 'v0.3.0',
