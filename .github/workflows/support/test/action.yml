@@ -60,7 +60,7 @@ runs:
           whoami
           env | sort
           [ "`uname -s`" = '${{ inputs.name }}' ] || [ "`uname -n`" = '${{ inputs.name }}' ] || uname -v | grep -q -i '${{ inputs.name }}' || grep -q -i '${{ inputs.name }}' /etc/release 2> /dev/null
-          [ "`uname -r`" = '${{ inputs.uname_release || inputs.version }}' ] || uname -v | grep -q '${{ inputs.uname_version }}'
+          [ "`uname -r`" = '${{ inputs.uname_release || inputs.version }}' ] || uname -v | grep -q '${{ inputs.uname_version || 'uname_version is not set' }}'
           [ "`uname -m`" = '${{ inputs.uname_hardware }}' ] || [ "`uname -p`" = '${{ inputs.uname_hardware }}' ]
           [ "`pwd`" = '${{ inputs.work_directory }}' ]
           [ "`hostname -f 2> /dev/null`" = '${{ inputs.hostname }}' ] || [ "`hostname`" = '${{ inputs.hostname }}' ]
