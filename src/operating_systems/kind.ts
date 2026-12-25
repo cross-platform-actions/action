@@ -1,6 +1,4 @@
-import {OperatingSystem} from '../operating_system'
-import {Class} from '../utility'
-import {isValid} from './factory'
+import {isValid, OperatingSystemClass} from './factory'
 
 export class Kind {
   readonly name: string
@@ -18,8 +16,8 @@ export class Kind {
     return new Kind(canonicalizeName)
   }
 
-  is(classObject: Class<OperatingSystem>): boolean {
-    return this.name === Kind.canonicalize(classObject.name)
+  is(classObject: OperatingSystemClass): boolean {
+    return this.name === classObject.canonicalName
   }
 
   private static canonicalize(name: string): string {

@@ -1,13 +1,15 @@
 export enum Shell {
   default,
   bash,
-  sh
+  sh,
+  rc
 }
 const stringToShell: ReadonlyMap<string, Shell> = (() => {
   const map = new Map<string, Shell>()
   map.set('default', Shell.default)
   map.set('bash', Shell.bash)
   map.set('sh', Shell.sh)
+  map.set('rc', Shell.rc)
   return map
 })()
 

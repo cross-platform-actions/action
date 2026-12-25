@@ -11,8 +11,13 @@ export abstract class Factory {
     this.architecture = arch
   }
 
+  // The canonical name of the operating system this factory creates.
+  static get operatingSystemName(): string {
+    return this.name.toLocaleLowerCase().replace(/factory$/, '')
+  }
+
   static for(kind: os.Kind, arch: architecture.Architecture): Factory {
-    const cls = getOrThrow(factories, `${kind.name}factory`)
+    const cls = getOrThrow(factories, kind.name)
     return new cls(arch)
   }
 
@@ -36,14 +41,18 @@ export abstract class Factory {
   }
 }
 
-export function operatingSystem(classObject: Class<OperatingSystem>): void {
-  const name = classObject.name.toLocaleLowerCase()
-  register(name, classObject)
+export type OperatingSystemClass = Class<OperatingSystem> & {
+  readonly canonicalName: string
 }
 
-export function factory(classObject: Class<Factory>): void {
-  const name = classObject.name.toLocaleLowerCase()
-  registerFactory(name, classObject)
+type FactoryClass = Class<Factory> & {readonly operatingSystemName: string}
+
+export function operatingSystem(classObject: OperatingSystemClass): void {
+  register(classObject.canonicalName, classObject)
+}
+
+export function factory(classObject: FactoryClass): void {
+  registerFactory(classObject.operatingSystemName, classObject)
 }
 
 export function isValid(name: string): boolean {

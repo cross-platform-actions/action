@@ -14,14 +14,10 @@ import * as os from '../operating_system'
 import * as os_factory from '../operating_systems/factory'
 import ResourceDisk from '../resource_disk'
 import * as vmModule from '../vm'
-import {
-  DefaultVmFileSystemSynchronizer,
-  commandToShellString
-} from '../vm_file_system_synchronizer'
+import {commandToShellString} from '../vm_file_system_synchronizer'
 import {RunnerDiskFullRecord} from '../disk_full/runner_disk_full_record'
 import {fullDiskExitTrap} from '../disk_full/full_disk_exit_trap'
 import * as input from './input'
-import * as shell from './shell'
 import {Timings} from '../timings'
 import * as utility from '../utility'
 
@@ -284,15 +280,7 @@ export class Action {
     if (this.input.run === '') return
 
     utility.group('Running command', () => core.info(this.input.run))
-
-    const sh =
-      this.input.shell === shell.Shell.default
-        ? '$SHELL'
-        : shell.toString(this.input.shell)
-    await vm.execute2(
-      ['sh', '-c', `'cd "${vm.workDirectory}" && exec "${sh}" -e'`],
-      Buffer.from(this.input.run)
-    )
+    await vm.runScript(this.input.run, this.input.shell)
   }
 
   private getHomeDirectory(): string {
@@ -538,23 +526,12 @@ class InitialImplementation implements Implementation {
     const cpaShellDirectory = fs.mkdtempSync('/tmp/cpa-shell-')
     const cpaShellPath = path.join(cpaShellDirectory, 'cpa.sh')
 
-    const sh =
-      this.action.input.shell === shell.Shell.default
-        ? '\\$SHELL'
-        : shell.toString(this.action.input.shell)
-
-    const sshTarget = `${this.vm.user}@${vmModule.Vm.cpaHost}`
-    const workDir = escapeForSh(this.vm.workDirectory)
+    const remote = this.vm.customShellCommands
     const rebootCommand = this.operatingSystem.rebootCommand
     const consoleLog = vmModule.Vm.logFile
     const crashPattern = this.operatingSystem.consoleCrashPattern
 
-    const synchronizer = new DefaultVmFileSystemSynchronizer({
-      input: this.action.input,
-      user: this.vm.user,
-      guestHomeDirectory: this.vm.homeDirectory,
-      hostHomeDirectory: this.vm.hostHomeDirectory
-    })
+    const synchronizer = this.vm.vmFileSystemSynchronizer
     const toVm = commandToShellString(
       synchronizer.synchronizePathsCommand(...syncExcludes)
     )
@@ -565,8 +542,12 @@ class InitialImplementation implements Implementation {
 
     const postSyncToVm = this.vm.postSyncToVmCommand
     const postSyncToVmLine = postSyncToVm
-      ? `ssh -t ${sshTarget} ${escapeForSh(postSyncToVm)}`
+      ? remote.commandLine(postSyncToVm)
       : ''
+    const runFile = remote.runFileFunctionBody(
+      this.vm.workDirectory,
+      this.action.input.shell
+    )
 
     const script = `#!/usr/bin/env sh
 set -eu
@@ -651,16 +632,13 @@ ${rebootGuard}  # Only console output produced from here on describes this reboo
   : "\${console_log_offset:=0}"
 
   echo "Rebooting VM..."
-  # Bound the session. A guest that dies while rebooting never closes the
-  # connection, and SSH would then block for the full TCP retransmission time.
-  # ConnectTimeout doesn't help, it only covers establishing the connection.
-  ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 ${sshTarget} '${rebootCommand}' || true
+  ${remote.boundedCommandLine(rebootCommand)} || true
 
   echo "Waiting for VM to come back up..."
   deadline=$(($(date +%s) + 240))
   consecutive=0
   while [ "$consecutive" -lt 3 ]; do
-    if ssh -t -o ConnectTimeout=2 ${sshTarget} true 2>/dev/null; then
+    if ${remote.probeCommandLine(2)} 2>/dev/null; then
       consecutive=$((consecutive + 1))
     else
       consecutive=0
@@ -680,11 +658,7 @@ ${rebootGuard}  # Only console output produced from here on describes this reboo
 }
 
 run_file_in_vm() {
-  send_env_opts=""
-  for name in $env_var_names; do
-    send_env_opts="$send_env_opts -o SendEnv=$name"
-  done
-  ssh -t $send_env_opts ${sshTarget} "mkdir -p '${workDir}' && cd '${workDir}' && exec "${sh}" -e" < "$1"
+${runFile}
 }
 
 if [ $# -eq 0 ]; then
@@ -879,8 +853,4 @@ fi
       `sudo bash -c 'printf "${ipAddress} ${this.cpaHost}\n" >> /etc/hosts'`
     )
   }
-}
-
-function escapeForSh(value: string): string {
-  return `'${value.split("'").join("'\\''")}'`
 }

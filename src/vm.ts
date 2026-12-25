@@ -12,10 +12,13 @@ import {Clock, SystemClock} from './clock'
 import {Deadline} from './deadline'
 import * as architecture from './architecture'
 import {Input} from './action/input'
+import {Shell} from './action/shell'
 import {
   DefaultVmFileSystemSynchronizer,
   VmFileSystemSynchronizer
 } from './vm_file_system_synchronizer'
+import {SshTransport} from './transports/ssh_transport'
+import {CustomShellCommands, RemoteShell} from './transports/transport'
 
 export interface Configuration {
   memory: string
@@ -78,7 +81,8 @@ export abstract class Vm {
 
   private readonly executor: Executor
   private readonly clock: Clock
-  private readonly vmFileSystemSynchronizer: VmFileSystemSynchronizer
+  private vmFileSystemSynchronizer_?: VmFileSystemSynchronizer
+  private remoteShell_?: RemoteShell
 
   constructor(
     hypervisorDirectory: fs.PathLike,
@@ -101,13 +105,6 @@ export abstract class Vm {
     )
     this.executor = executor
     this.clock = clock
-    this.vmFileSystemSynchronizer = new DefaultVmFileSystemSynchronizer({
-      input,
-      user: this.user,
-      guestHomeDirectory: this.homeDirectory,
-      hostHomeDirectory: this.hostHomeDirectory,
-      executor
-    })
   }
 
   static get isRunning(): boolean {
@@ -221,31 +218,13 @@ export abstract class Vm {
     const defaultOptions = {log: true}
     options = {...defaultOptions, ...options}
     if (options.log) core.info(`Executing command inside VM: ${command}`)
-    const buffer = Buffer.from(command)
-    const connectTimeout =
-      options.connectTimeout === undefined
-        ? []
-        : ['-o', `ConnectTimeout=${options.connectTimeout}`]
 
-    return await this.executor.execute(
-      'ssh',
-      ['-t', ...connectTimeout, this.sshTarget],
-      {
-        input: buffer,
-        silent: options.silent,
-        ignoreReturnCode: options.ignoreReturnCode
-      }
-    )
+    return await this.remoteShell.execute(command, options)
   }
 
-  async execute2(args: string[], intput: Buffer): Promise<number> {
-    return await this.executor.execute(
-      'ssh',
-      ['-t', this.sshTarget].concat(args),
-      {
-        input: intput
-      }
-    )
+  // Runs `script` with `shell` in the work directory.
+  async runScript(script: string, shell: Shell): Promise<number> {
+    return await this.remoteShell.runScript(script, shell, this.workDirectory)
   }
 
   async synchronizePaths(...excludePaths: string[]): Promise<void> {
@@ -254,6 +233,31 @@ export abstract class Vm {
 
   async synchronizeBack(): Promise<void> {
     await this.vmFileSystemSynchronizer.synchronizeBack()
+  }
+
+  get vmFileSystemSynchronizer(): VmFileSystemSynchronizer {
+    return (this.vmFileSystemSynchronizer_ ??=
+      this.createVmFileSystemSynchronizer(this.executor))
+  }
+
+  get customShellCommands(): CustomShellCommands {
+    return this.remoteShell
+  }
+
+  protected createRemoteShell(executor: Executor): RemoteShell {
+    return new SshTransport({user: this.user, executor})
+  }
+
+  protected createVmFileSystemSynchronizer(
+    executor: Executor
+  ): VmFileSystemSynchronizer {
+    return new DefaultVmFileSystemSynchronizer({
+      input: this.input,
+      user: this.user,
+      guestHomeDirectory: this.homeDirectory,
+      hostHomeDirectory: this.hostHomeDirectory,
+      executor
+    })
   }
 
   protected async getIpAddress(): Promise<string> {
@@ -276,18 +280,14 @@ export abstract class Vm {
 
   private async isReady(): Promise<boolean> {
     core.info('Waiting for VM to be ready...')
-    const ready =
-      (await this.execute('true', {
-        ignoreReturnCode: true,
-        connectTimeout: this.readinessProbeTimeout
-      })) === 0
+    const ready = await this.remoteShell.isReachable(this.readinessProbeTimeout)
     if (ready) core.info('VM is ready')
 
     return ready
   }
 
-  private get sshTarget(): string {
-    return `${this.user}@${Vm.cpaHost}`
+  private get remoteShell(): RemoteShell {
+    return (this.remoteShell_ ??= this.createRemoteShell(this.executor))
   }
 
   private extractHomeDirectory(directory: string): string {

@@ -5,6 +5,7 @@ import {Host} from '../../../src/host'
 import * as os from '../../../src/operating_systems/kind'
 import '../../../src/operating_systems/omnios/omnios'
 import {Input} from '../../../src/action/input'
+import {Shell} from '../../../src/action/shell'
 import {Executor} from '../../../src/utility'
 
 describe('OmniOS QemuVm', () => {
@@ -68,16 +69,14 @@ describe('OmniOS QemuVm', () => {
     })
   })
 
-  describe('execute2', () => {
-    let buffer = Buffer.from('')
-
-    it('executes the given command', async () => {
-      await vm.execute2(['foo'], buffer)
+  describe('runScript', () => {
+    it('runs the script in the VM over SSH', async () => {
+      await vm.runScript('foo', Shell.default)
 
       expect(executor.execute).toHaveBeenCalledOnceWith(
         'ssh',
-        ['-t', 'runner@cross_platform_actions_host', 'foo'],
-        jasmine.objectContaining({input: buffer})
+        jasmine.arrayContaining(['runner@cross_platform_actions_host']),
+        jasmine.objectContaining({input: Buffer.from('foo')})
       )
     })
   })

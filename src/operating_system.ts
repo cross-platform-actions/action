@@ -66,8 +66,14 @@ export abstract class OperatingSystem {
     return new LinuxDiskDeviceCreator.FullDiskDeviceCreator()
   }
 
+  // The name users select the platform by, and the one its builder and images
+  // are named after.
+  static get canonicalName(): string {
+    return this.name.toLocaleLowerCase()
+  }
+
   get name(): string {
-    return this.constructor.name.toLocaleLowerCase()
+    return (this.constructor as typeof OperatingSystem).canonicalName
   }
 
   // The number of seconds to wait for the VM to become reachable via SSH.
