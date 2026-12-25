@@ -70,4 +70,26 @@ describe('OperatingSystem', () => {
       expect(matches(pattern, consoleOutput)).toBeFalse()
     })
   })
+
+  describe('sshKeyRequiredFor', () => {
+    class KeylessOperatingSystem extends TestOperatingSystem {
+      override get requiresSshKey(): boolean {
+        return false
+      }
+    }
+
+    const keyless = new KeylessOperatingSystem(architectureStub, '0.0.0')
+
+    it('requires a key when the platform does', () => {
+      expect(operatingSystem.sshKeyRequiredFor('')).toBeTrue()
+    })
+
+    it('requires no key for the images of a platform that needs none', () => {
+      expect(keyless.sshKeyRequiredFor('')).toBeFalse()
+    })
+
+    it('requires a key for an image supplied by the user', () => {
+      expect(keyless.sshKeyRequiredFor('https://example.com/image')).toBeTrue()
+    })
+  })
 })

@@ -26,7 +26,8 @@ inputs:
     required: false
     description: |
       The shell to use to execute the commands. Defaults to the default shell
-      for the given operating system.
+      for the given operating system. Valid values are `default`, `sh`, `bash`
+      and `rc`.
     default: default
   environment_variables:
     required: false

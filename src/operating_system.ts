@@ -66,8 +66,6 @@ export abstract class OperatingSystem {
     return new LinuxDiskDeviceCreator.FullDiskDeviceCreator()
   }
 
-  // The name users select the platform by, and the one its builder and images
-  // are named after.
   static get canonicalName(): string {
     return this.name.toLocaleLowerCase()
   }
@@ -86,6 +84,13 @@ export abstract class OperatingSystem {
   // user in without a credential.
   get requiresSshKey(): boolean {
     return true
+  }
+
+  // An image supplied through `image_url` may have been built from a builder
+  // release that expects the key on the resources disk, and there is no way to
+  // tell from the outside.
+  sshKeyRequiredFor(imageUrl: string): boolean {
+    return this.requiresSshKey || imageUrl !== ''
   }
 
   get rebootCommand(): string {

@@ -1,4 +1,3 @@
-// Quotes `value` as a single word for a POSIX shell.
 export function shQuote(value: string): string {
   return `'${value.split("'").join("'\\''")}'`
 }

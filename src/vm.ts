@@ -222,7 +222,6 @@ export abstract class Vm {
     return await this.remoteShell.execute(command, options)
   }
 
-  // Runs `script` with `shell` in the work directory.
   async runScript(script: string, shell: Shell): Promise<number> {
     return await this.remoteShell.runScript(script, shell, this.workDirectory)
   }

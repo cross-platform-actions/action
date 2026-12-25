@@ -237,13 +237,8 @@ export class Action {
     return env ? `SendEnv ${env}` : ''
   }
 
-  // A platform whose images accept a credential-less login needs no key -- but
-  // only for the images this action publishes. An image supplied through
-  // `image_url` may well have been built from a release that expects the key on
-  // the resources disk, and there is no way to tell from the outside, so it
-  // keeps getting one.
   get requiresSshKey(): boolean {
-    return this.operatingSystem.requiresSshKey || this.input.imageURL !== ''
+    return this.operatingSystem.sshKeyRequiredFor(this.input.imageURL)
   }
 
   private async setupSSHKey(): Promise<void> {
@@ -556,8 +551,8 @@ ${fullDiskExitTrap(this.action.runnerDiskFullRecord)}
 
 # Extra environment variables to forward to the VM, populated by the
 # --environment-variables flag. Variables declared via the action's
-# "environment_variables" input are forwarded automatically through the SSH
-# config (SendEnv) and don't need to be listed here.
+# "environment_variables" input are forwarded automatically and don't need to
+# be listed here.
 env_var_names=""
 
 usage() {
@@ -632,7 +627,7 @@ ${rebootGuard}  # Only console output produced from here on describes this reboo
   : "\${console_log_offset:=0}"
 
   echo "Rebooting VM..."
-  ${remote.boundedCommandLine(rebootCommand)} || true
+  ${remote.rebootCommandLine(rebootCommand)} || true
 
   echo "Waiting for VM to come back up..."
   deadline=$(($(date +%s) + 240))

@@ -136,17 +136,13 @@ export abstract class Vm extends vm.Vm {
   }
 
   protected get netdev(): string {
-    return [
-      'user',
-      'id=user.0',
-      // Bound to the loopback address. An empty host address would make QEMU
-      // listen on every interface, which exposes the guest's sshd to anything
-      // that can reach the runner. The action connects to localhost.
-      `hostfwd=tcp:127.0.0.1:${this.configuration.ssHostPort}-:22`,
-      this.ipv6
-    ]
+    return ['user', 'id=user.0', ...this.hostForwards, this.ipv6]
       .filter(e => e !== '')
       .join(',')
+  }
+
+  protected get hostForwards(): string[] {
+    return [forwardFromLoopback(this.configuration.ssHostPort, 22)]
   }
 
   private get cpuFlagValue(): string {
@@ -156,6 +152,16 @@ export abstract class Vm extends vm.Vm {
       ...this.cpuidFlags
     ].join(',')
   }
+}
+
+// Bound to the loopback address. An empty host address would make QEMU listen
+// on every interface, which exposes the guest's services to anything that can
+// reach the runner. The action connects to localhost.
+export function forwardFromLoopback(
+  hostPort: number,
+  guestPort: number
+): string {
+  return `hostfwd=tcp:127.0.0.1:${hostPort}-:${guestPort}`
 }
 
 export function resolve<T>(implementation: Record<string, T>): T {

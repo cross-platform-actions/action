@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Add support for MidnightBSD 4.1.1
+- Add support for 9front. It has no SSH server, so the action runs commands
+    over rcpu with drawterm and shares the runner's work directory with the
+    guest instead of copying it
+- Add `rc`, the Plan 9 shell, to the `shell` input
 
 ### Changed
 - Download MidnightBSD images as a zstd compressed tar holding a raw disk image

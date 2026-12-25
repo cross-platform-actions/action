@@ -16,7 +16,7 @@ Some of the features that this action supports include:
 - Multiple operating systems with one single action
 - Multiple versions of each operating system
 - Non-x86_64 architectures
-- Allows to use default shell or Bash shell
+- Allows to use default shell, Bash or rc
 - Low boot overhead
 - Fast execution
 - Using the action in multiple steps in the same job
@@ -229,7 +229,7 @@ This section lists the available inputs for the action.
 | `operating_system`      | ✅       | ❌                | string  | The type of operating system to run the job on. See [Supported Platforms](#supported-platforms).                                                                                                                                                             |
 | `architecture`          | ❌       | `x86-64`          | string  | The architecture of the operating system. See [Supported Platforms](#supported-platforms).                                                                                                                                                                   |
 | `version`               | ✅       | ❌                | string  | The version of the operating system to use. See [Supported Platforms](#supported-platforms).                                                                                                                                                                 |
-| `shell`                 | ❌       | `default`         | string  | The shell to use to execute the commands. Defaults to the default shell for the given operating system. Allowed values are: `default`, `sh` and `bash`                                                                                                       |
+| `shell`                 | ❌       | `default`         | string  | The shell to use to execute the commands. Defaults to the default shell for the given operating system. Allowed values are: `default`, `sh`, `bash` and `rc`                                                                                                 |
 | `environment_variables` | ❌       | `""`              | string  | A list of environment variables to forward to the virtual machine. The list should be separated with spaces. The `CI` and any environment variables starting with `GITHUB_` are forwarded automatically.                                                     |
 | `memory`                | ❌       | `6G`              | string  | The amount of memory for the virtual machine.                                                                                                                                                                                                                |
 | `cpu_count`             | ❌       | `2`               | integer | The number of CPU cores for the virtual machine.                                                                                                                                                                                                             |
@@ -427,6 +427,34 @@ operating systems.
 |------------|--------|
 | 2026.10.30 | ✅     |
 
+### [9front][9front_builder] (`9front`)
+
+| Version | x86-64 |
+|---------|--------|
+| 11952   | ✅     |
+
+9front is a Plan 9 derivative and differs from the other platforms:
+
+* It has no SSH server. The action runs commands over rcpu with
+    [drawterm][drawterm] instead
+* Commands run as `runner` with [rc][rc], the Plan 9 shell, which is also the
+    default shell. `shell: rc` selects it explicitly; `sh` and `bash` aren't
+    available. A failing command stops the script, like `rc -e`
+* Files are shared instead of copied. drawterm exports the runner's file
+    system to the guest, and the action binds the runner's work directory
+    (`/home/runner/work`) to the same path in the guest. `GITHUB_WORKSPACE`
+    and the other paths in the forwarded `GITHUB_*` variables are therefore
+    valid in the guest, and changes are visible on both sides immediately.
+    `sync_files` and `cpa.sh --sync-files` have no effect
+* `CI`, the `GITHUB_*` variables and those named by the `environment_variables`
+    input are forwarded, by exact name
+* Rebooting the VM (`cpa.sh --reboot`) is not supported: only the hostowner,
+    `glenda`, can halt the file server before a reboot
+* There's no `uname`; use `ape/uname`. `$cputype`, `$sysname` and
+    `/dev/osversion` describe the system
+* The users `glenda` (the hostowner) and `runner` both have the password
+    `runner123`
+
 ### Architectures
 
 This section lists the supported architectures and any aliases. All the names
@@ -574,7 +602,9 @@ The VM images running inside the hypervisor are built using [Packer][packer].
 It's a tool for automatically creating VM images, installing the guest
 operating system and doing any final provisioning.
 
-The GitHub action uses SSH to communicate and execute commands inside the VM.
+The GitHub action uses SSH to communicate and execute commands inside the VM,
+except on 9front, which uses rcpu with drawterm and shares files instead of
+copying them, see [9front](#9front-9front).
 It uses [rsync][rsync] to share files between the guest VM and the host. To
 authenticate the SSH connection a unique key pair is used. This pair is
 generated each time the action is run. The public key is added to the VM image
@@ -691,6 +721,12 @@ To add support for a new operating system, follow these steps:
          class.
      * `factory.ts`: Implement the factory class for the operating system.
      * Look at existing implementations, like Haiku or OmniOS
+     * The operating system is selected by its class name, lowercased. If its
+         name can't be a class name, override `canonicalName` in the
+         operating system class and `operatingSystemName` in the factory, like
+         9front does
+     * A guest without an SSH server overrides `createRemoteShell` and
+         `createVmFileSystemSynchronizer` in its VM class, like 9front does
 
 2. **Write Tests**:
    * Create a corresponding directory under `spec/operating_systems` with the
@@ -847,6 +883,9 @@ files within the [`test/http`](test/http) are ignore by Git.
 [midnightbsd_builder]: https://github.com/cross-platform-actions/midnightbsd-builder
 [omnios_builder]: https://github.com/cross-platform-actions/omnios-builder
 [openindiana_builder]: https://github.com/cross-platform-actions/openindiana-builder
+[9front_builder]: https://github.com/cross-platform-actions/9front-builder
+[drawterm]: https://drawterm.9front.org
+[rc]: https://9p.io/sys/doc/rc.html
 [act]: https://github.com/nektos/act
 [Keep a Changelog]: https://keepachangelog.com/en/1.0.0/
 [Unreleased]: #unreleased

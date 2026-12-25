@@ -11,7 +11,6 @@ export abstract class Factory {
     this.architecture = arch
   }
 
-  // The canonical name of the operating system this factory creates.
   static get operatingSystemName(): string {
     return this.name.toLocaleLowerCase().replace(/factory$/, '')
   }

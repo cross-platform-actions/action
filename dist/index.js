@@ -55,7 +55,6 @@ const vm_file_system_synchronizer_1 = __nccwpck_require__(8544);
 const runner_disk_full_record_1 = __nccwpck_require__(4444);
 const full_disk_exit_trap_1 = __nccwpck_require__(9804);
 const input = __importStar(__nccwpck_require__(1099));
-const shell = __importStar(__nccwpck_require__(9044));
 const timings_1 = __nccwpck_require__(7915);
 const utility = __importStar(__nccwpck_require__(2857));
 const child_process_1 = __nccwpck_require__(2081);
@@ -202,13 +201,8 @@ class Action {
         const env = this.input.environmentVariables;
         return env ? `SendEnv ${env}` : '';
     }
-    // A platform whose images accept a credential-less login needs no key -- but
-    // only for the images this action publishes. An image supplied through
-    // `image_url` may well have been built from a release that expects the key on
-    // the resources disk, and there is no way to tell from the outside, so it
-    // keeps getting one.
     get requiresSshKey() {
-        return this.operatingSystem.requiresSshKey || this.input.imageURL !== '';
+        return this.operatingSystem.sshKeyRequiredFor(this.input.imageURL);
     }
     setupSSHKey() {
         return __awaiter(this, void 0, void 0, function* () {
@@ -246,10 +240,7 @@ class Action {
             if (this.input.run === '')
                 return;
             utility.group('Running command', () => core.info(this.input.run));
-            const sh = this.input.shell === shell.Shell.default
-                ? '$SHELL'
-                : shell.toString(this.input.shell);
-            yield vm.execute2(['sh', '-c', `'cd "${vm.workDirectory}" && exec "${sh}" -e'`], Buffer.from(this.input.run));
+            yield vm.runScript(this.input.run, this.input.shell);
         });
     }
     getHomeDirectory() {
@@ -420,20 +411,11 @@ class InitialImplementation {
     setupCustomShell(syncExcludes) {
         const cpaShellDirectory = fs.mkdtempSync('/tmp/cpa-shell-');
         const cpaShellPath = path.join(cpaShellDirectory, 'cpa.sh');
-        const sh = this.action.input.shell === shell.Shell.default
-            ? '\\$SHELL'
-            : shell.toString(this.action.input.shell);
-        const sshTarget = `${this.vm.user}@${vmModule.Vm.cpaHost}`;
-        const workDir = escapeForSh(this.vm.workDirectory);
+        const remote = this.vm.customShellCommands;
         const rebootCommand = this.operatingSystem.rebootCommand;
         const consoleLog = vmModule.Vm.logFile;
         const crashPattern = this.operatingSystem.consoleCrashPattern;
-        const synchronizer = new vm_file_system_synchronizer_1.DefaultVmFileSystemSynchronizer({
-            input: this.action.input,
-            user: this.vm.user,
-            guestHomeDirectory: this.vm.homeDirectory,
-            hostHomeDirectory: this.vm.hostHomeDirectory
-        });
+        const synchronizer = this.vm.vmFileSystemSynchronizer;
         const toVm = (0, vm_file_system_synchronizer_1.commandToShellString)(synchronizer.synchronizePathsCommand(...syncExcludes));
         const toRunner = (0, vm_file_system_synchronizer_1.commandToShellString)(synchronizer.synchronizeBackCommand());
         const rebootGuard = this.operatingSystem.supportsReboot
@@ -441,8 +423,9 @@ class InitialImplementation {
             : '  echo "Rebooting the VM is not supported for this VM" >&2\n  exit 1\n';
         const postSyncToVm = this.vm.postSyncToVmCommand;
         const postSyncToVmLine = postSyncToVm
-            ? `ssh -t ${sshTarget} ${escapeForSh(postSyncToVm)}`
+            ? remote.commandLine(postSyncToVm)
             : '';
+        const runFile = remote.runFileFunctionBody(this.vm.workDirectory, this.action.input.shell);
         const script = `#!/usr/bin/env sh
 set -eu
 
@@ -450,8 +433,8 @@ ${(0, full_disk_exit_trap_1.fullDiskExitTrap)(this.action.runnerDiskFullRecord)}
 
 # Extra environment variables to forward to the VM, populated by the
 # --environment-variables flag. Variables declared via the action's
-# "environment_variables" input are forwarded automatically through the SSH
-# config (SendEnv) and don't need to be listed here.
+# "environment_variables" input are forwarded automatically and don't need to
+# be listed here.
 env_var_names=""
 
 usage() {
@@ -526,16 +509,13 @@ ${rebootGuard}  # Only console output produced from here on describes this reboo
   : "\${console_log_offset:=0}"
 
   echo "Rebooting VM..."
-  # Bound the session. A guest that dies while rebooting never closes the
-  # connection, and SSH would then block for the full TCP retransmission time.
-  # ConnectTimeout doesn't help, it only covers establishing the connection.
-  ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 ${sshTarget} '${rebootCommand}' || true
+  ${remote.rebootCommandLine(rebootCommand)} || true
 
   echo "Waiting for VM to come back up..."
   deadline=$(($(date +%s) + 240))
   consecutive=0
   while [ "$consecutive" -lt 3 ]; do
-    if ssh -t -o ConnectTimeout=2 ${sshTarget} true 2>/dev/null; then
+    if ${remote.probeCommandLine(2)} 2>/dev/null; then
       consecutive=$((consecutive + 1))
     else
       consecutive=0
@@ -555,11 +535,7 @@ ${rebootGuard}  # Only console output produced from here on describes this reboo
 }
 
 run_file_in_vm() {
-  send_env_opts=""
-  for name in $env_var_names; do
-    send_env_opts="$send_env_opts -o SendEnv=$name"
-  done
-  ssh -t $send_env_opts ${sshTarget} "mkdir -p '${workDir}' && cd '${workDir}' && exec "${sh}" -e" < "$1"
+${runFile}
 }
 
 if [ $# -eq 0 ]; then
@@ -737,9 +713,6 @@ fi
             ipAddress = '127.0.0.1';
         (0, child_process_1.execSync)(`sudo bash -c 'printf "${ipAddress} ${this.cpaHost}\n" >> /etc/hosts'`);
     }
-}
-function escapeForSh(value) {
-    return `'${value.split("'").join("'\\''")}'`;
 }
 //# sourceMappingURL=action.js.map
 
@@ -938,12 +911,14 @@ var Shell;
     Shell[Shell["default"] = 0] = "default";
     Shell[Shell["bash"] = 1] = "bash";
     Shell[Shell["sh"] = 2] = "sh";
+    Shell[Shell["rc"] = 3] = "rc";
 })(Shell = exports.Shell || (exports.Shell = {}));
 const stringToShell = (() => {
     const map = new Map();
     map.set('default', Shell.default);
     map.set('bash', Shell.bash);
     map.set('sh', Shell.sh);
+    map.set('rc', Shell.rc);
     return map;
 })();
 function toShell(value) {
@@ -2160,6 +2135,7 @@ __nccwpck_require__(9122);
 __nccwpck_require__(2078);
 __nccwpck_require__(3924);
 __nccwpck_require__(2146);
+__nccwpck_require__(9446);
 __nccwpck_require__(6627);
 __nccwpck_require__(5975);
 __nccwpck_require__(6653);
@@ -2252,8 +2228,11 @@ class OperatingSystem {
     get linuxDiskDeviceCreator() {
         return new resource_disk_1.LinuxDiskDeviceCreator.FullDiskDeviceCreator();
     }
+    static get canonicalName() {
+        return this.name.toLocaleLowerCase();
+    }
     get name() {
-        return this.constructor.name.toLocaleLowerCase();
+        return this.constructor.canonicalName;
     }
     // The number of seconds to wait for the VM to become reachable via SSH.
     get sshReadyTimeout() {
@@ -2264,6 +2243,12 @@ class OperatingSystem {
     // user in without a credential.
     get requiresSshKey() {
         return true;
+    }
+    // An image supplied through `image_url` may have been built from a builder
+    // release that expects the key on the resources disk, and there is no way to
+    // tell from the outside.
+    sshKeyRequiredFor(imageUrl) {
+        return this.requiresSshKey || imageUrl !== '';
     }
     get rebootCommand() {
         return 'sudo reboot';
@@ -2567,8 +2552,11 @@ class Factory {
     constructor(arch) {
         this.architecture = arch;
     }
+    static get operatingSystemName() {
+        return this.name.toLocaleLowerCase().replace(/factory$/, '');
+    }
     static for(kind, arch) {
-        const cls = (0, utility_1.getOrThrow)(factories, `${kind.name}factory`);
+        const cls = (0, utility_1.getOrThrow)(factories, kind.name);
         return new cls(arch);
     }
     create(version, vmm) {
@@ -2586,13 +2574,11 @@ class Factory {
 }
 exports.Factory = Factory;
 function operatingSystem(classObject) {
-    const name = classObject.name.toLocaleLowerCase();
-    register(name, classObject);
+    register(classObject.canonicalName, classObject);
 }
 exports.operatingSystem = operatingSystem;
 function factory(classObject) {
-    const name = classObject.name.toLocaleLowerCase();
-    registerFactory(name, classObject);
+    registerFactory(classObject.operatingSystemName, classObject);
 }
 exports.factory = factory;
 function isValid(name) {
@@ -2920,7 +2906,7 @@ class Kind {
         return new Kind(canonicalizeName);
     }
     is(classObject) {
-        return this.name === Kind.canonicalize(classObject.name);
+        return this.name === classObject.canonicalName;
     }
     static canonicalize(name) {
         return name.toLocaleLowerCase();
@@ -3721,6 +3707,217 @@ exports.Vm = Vm;
 
 /***/ }),
 
+/***/ 9446:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const factory_1 = __nccwpck_require__(133);
+const qemu_factory_1 = __importDefault(__nccwpck_require__(1149));
+const ninefront_1 = __importDefault(__nccwpck_require__(3818));
+(0, factory_1.factory)(class NineFrontFactory extends qemu_factory_1.default {
+    static get operatingSystemName() {
+        return ninefront_1.default.canonicalName;
+    }
+    createImpl(version) {
+        return new ninefront_1.default(this.architecture, version);
+    }
+});
+//# sourceMappingURL=factory.js.map
+
+/***/ }),
+
+/***/ 3818:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    Object.defineProperty(o, k2, { enumerable: true, get: function() { return m[k]; } });
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+var NineFront_1;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const factory_1 = __nccwpck_require__(133);
+const version_1 = __importDefault(__nccwpck_require__(8217));
+const qemu_1 = __nccwpck_require__(1526);
+const qemu_vm = __importStar(__nccwpck_require__(968));
+let NineFront = NineFront_1 = class NineFront extends qemu_1.Qemu {
+    static get canonicalName() {
+        return '9front';
+    }
+    get virtualMachineImageReleaseVersion() {
+        return version_1.default.operating_system['9front'];
+    }
+    get vmClass() {
+        return qemu_vm.Vm;
+    }
+    get imageFileExtension() {
+        return NineFront_1.bundleFileExtension;
+    }
+    get requiresSshKey() {
+        return false;
+    }
+    sshKeyRequiredFor() {
+        return false;
+    }
+    // Only the hostowner, `glenda`, can halt the file server before rebooting,
+    // and the action connects as `runner`.
+    get supportsReboot() {
+        return false;
+    }
+};
+NineFront = NineFront_1 = __decorate([
+    factory_1.operatingSystem
+], NineFront);
+exports["default"] = NineFront;
+//# sourceMappingURL=ninefront.js.map
+
+/***/ }),
+
+/***/ 968:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    Object.defineProperty(o, k2, { enumerable: true, get: function() { return m[k]; } });
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Vm = void 0;
+const fs = __importStar(__nccwpck_require__(7147));
+const path = __importStar(__nccwpck_require__(1017));
+const qemu_vm_1 = __nccwpck_require__(1106);
+const drawterm_1 = __nccwpck_require__(3785);
+const drawterm_transport_1 = __nccwpck_require__(5003);
+const forwarded_environment_1 = __nccwpck_require__(7310);
+const rc_session_1 = __nccwpck_require__(2097);
+const shared_workspace_1 = __nccwpck_require__(3698);
+const vm_file_system_synchronizer_1 = __nccwpck_require__(8544);
+class Vm extends qemu_vm_1.Vm {
+    init() {
+        const _super = Object.create(null, {
+            init: { get: () => super.init }
+        });
+        return __awaiter(this, void 0, void 0, function* () {
+            yield _super.init.call(this);
+            if (fs.existsSync(this.drawtermPath))
+                return;
+            throw Error(`drawterm, which 9front needs, is missing from the resources: ${this.drawtermPath}`);
+        });
+    }
+    setupWorkDirectory() {
+        return __awaiter(this, void 0, void 0, function* () { });
+    }
+    // drawterm has no connect timeout, so the bound also covers authenticating
+    // and starting the session.
+    get readinessProbeTimeout() {
+        return 5;
+    }
+    get hardDriverFlags() {
+        return [
+            '-device',
+            'virtio-blk,drive=drive0,bootindex=0,addr=0x02',
+            '-drive',
+            `if=none,file=${this.configuration.diskImage},id=drive0,cache=unsafe,discard=ignore,format=raw`
+        ];
+    }
+    get hostForwards() {
+        return [
+            (0, qemu_vm_1.forwardFromLoopback)(Vm.rcpuHostPort, 17019),
+            (0, qemu_vm_1.forwardFromLoopback)(Vm.authHostPort, 567)
+        ];
+    }
+    createRemoteShell(executor) {
+        return new drawterm_transport_1.DrawtermTransport({
+            drawterm: this.drawterm,
+            session: new rc_session_1.RcSession({
+                workspace: new shared_workspace_1.SharedWorkspace(this.hostHomeDirectory),
+                environment: new forwarded_environment_1.ForwardedEnvironment(this.environmentVariableNames)
+            }),
+            executor
+        });
+    }
+    createVmFileSystemSynchronizer() {
+        return new vm_file_system_synchronizer_1.NoopVmFileSystemSynchronizer();
+    }
+    get drawterm() {
+        return new drawterm_1.Drawterm({
+            path: this.drawtermPath,
+            rcpuPort: Vm.rcpuHostPort,
+            authPort: Vm.authHostPort,
+            user: this.user,
+            password: Vm.authDatabasePassword
+        });
+    }
+    get drawtermPath() {
+        return path.join(this.resourcesDirectory.toString(), 'drawterm');
+    }
+    get environmentVariableNames() {
+        return this.input.environmentVariables.split(' ').filter(n => n !== '');
+    }
+}
+exports.Vm = Vm;
+Vm.rcpuHostPort = 17019;
+Vm.authHostPort = 10567;
+Vm.authDatabasePassword = 'runner123';
+//# sourceMappingURL=qemu_vm.js.map
+
+/***/ }),
+
 /***/ 6627:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -4207,7 +4404,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.resolve = exports.Vm = void 0;
+exports.resolve = exports.forwardFromLoopback = exports.Vm = void 0;
 const utility_1 = __nccwpck_require__(2857);
 const clock_1 = __nccwpck_require__(9948);
 const vm = __importStar(__nccwpck_require__(2772));
@@ -4303,17 +4500,12 @@ class Vm extends vm.Vm {
         return ['hvf', 'kvm', 'tcg'];
     }
     get netdev() {
-        return [
-            'user',
-            'id=user.0',
-            // Bound to the loopback address. An empty host address would make QEMU
-            // listen on every interface, which exposes the guest's sshd to anything
-            // that can reach the runner. The action connects to localhost.
-            `hostfwd=tcp:127.0.0.1:${this.configuration.ssHostPort}-:22`,
-            this.ipv6
-        ]
+        return ['user', 'id=user.0', ...this.hostForwards, this.ipv6]
             .filter(e => e !== '')
             .join(',');
+    }
+    get hostForwards() {
+        return [forwardFromLoopback(this.configuration.ssHostPort, 22)];
     }
     get cpuFlagValue() {
         return [
@@ -4325,6 +4517,13 @@ class Vm extends vm.Vm {
 }
 exports.Vm = Vm;
 Vm.sshPort = 2847;
+// Bound to the loopback address. An empty host address would make QEMU listen
+// on every interface, which exposes the guest's services to anything that can
+// reach the runner. The action connects to localhost.
+function forwardFromLoopback(hostPort, guestPort) {
+    return `hostfwd=tcp:127.0.0.1:${hostPort}-:${guestPort}`;
+}
+exports.forwardFromLoopback = forwardFromLoopback;
 function resolve(implementation) {
     return (0, utility_1.getOrDefaultOrThrow)(implementation, 'qemu');
 }
@@ -4744,6 +4943,373 @@ exports.Timings = Timings;
 
 /***/ }),
 
+/***/ 3785:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Drawterm = exports.runnerRootInGuest = void 0;
+const quote_1 = __nccwpck_require__(7062);
+// drawterm exports its own namespace at /mnt/term, where its devices (/dev,
+// /env, /mnt, /proc, /root, /srv and others) shadow the runner's directories of
+// the same name. The runner's whole file system is under /root, unshadowed.
+exports.runnerRootInGuest = '/mnt/term/root';
+class Drawterm {
+    constructor({ path, rcpuPort, authPort, user, password }) {
+        this.path = path;
+        this.rcpuPort = rcpuPort;
+        this.authPort = authPort;
+        this.user = user;
+        this.password = password;
+    }
+    // drawterm reads the password from $PASS.
+    commandLine(quotedCommand) {
+        return [
+            `env PASS=${(0, quote_1.shQuote)(this.password)}`,
+            (0, quote_1.shQuote)(this.path),
+            '-G',
+            `-h ${(0, quote_1.shQuote)(this.address(this.rcpuPort))}`,
+            `-a ${(0, quote_1.shQuote)(this.address(this.authPort))}`,
+            `-u ${(0, quote_1.shQuote)(this.user)}`,
+            `-c ${quotedCommand}`
+        ].join(' ');
+    }
+    address(port) {
+        return `tcp!127.0.0.1!${port}`;
+    }
+}
+exports.Drawterm = Drawterm;
+//# sourceMappingURL=drawterm.js.map
+
+/***/ }),
+
+/***/ 5003:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DrawtermTransport = void 0;
+const utility_1 = __nccwpck_require__(2857);
+const drawterm_1 = __nccwpck_require__(3785);
+const quote_1 = __nccwpck_require__(7062);
+class DrawtermTransport {
+    constructor({ drawterm, session, executor = new utility_1.ExecExecutor() }) {
+        this.drawterm = drawterm;
+        this.session = session;
+        this.executor = executor;
+    }
+    execute(command, options = {}) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const { silent, ignoreReturnCode } = options;
+            return yield this.sh([this.commandLine(command)], {
+                silent,
+                ignoreReturnCode
+            });
+        });
+    }
+    isReachable(timeout) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const probe = this.probeCommandLine(timeout);
+            return (yield this.sh([probe], { ignoreReturnCode: true })) === 0;
+        });
+    }
+    runScript(script, shell, workDirectory) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const body = this.runFileFunctionBody(workDirectory, shell);
+            const program = `set -eu\nrun_file_in_vm() {\n${body}\n}\nrun_file_in_vm "$1"`;
+            const input = Buffer.from(script);
+            return yield this.sh([program, 'sh', '/dev/stdin'], { input });
+        });
+    }
+    commandLine(command) {
+        return this.drawterm.commandLine((0, quote_1.shQuote)(command));
+    }
+    rebootCommandLine(rebootCommand) {
+        return `timeout 30 ${this.commandLine(rebootCommand)}`;
+    }
+    // QEMU accepts the forwarded connection before the guest listens, and
+    // drawterm then waits for the guest instead of failing.
+    probeCommandLine(timeout) {
+        return `timeout ${timeout} ${this.commandLine('exit')}`;
+    }
+    // rc reading commands from drawterm's standard input is interactive and
+    // prints its prompt, so the session runs a file read from the runner.
+    runFileFunctionBody(workDirectory, shell) {
+        const print = this.session
+            .printCommands(workDirectory, shell, '$session/script')
+            .map(command => `    ${command}`);
+        const sessionFile = `${drawterm_1.runnerRootInGuest}$session/session.rc`;
+        const run = this.drawterm.commandLine(`". ${sessionFile}"`);
+        return [
+            '  session=$(mktemp -d)',
+            '  cat "$1" > "$session/script"',
+            ...['  {', ...print, '  } > "$session/session.rc"'],
+            `  status=0; ${run} || status=$?`,
+            '  rm -rf "$session"; return "$status"'
+        ].join('\n');
+    }
+    sh(args, options) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return yield this.executor.execute('sh', ['-c', ...args], options);
+        });
+    }
+}
+exports.DrawtermTransport = DrawtermTransport;
+//# sourceMappingURL=drawterm_transport.js.map
+
+/***/ }),
+
+/***/ 7310:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ForwardedEnvironment = void 0;
+const quote_1 = __nccwpck_require__(7062);
+class ForwardedEnvironment {
+    constructor(names) {
+        this.names = names;
+    }
+    get printRcAssignments() {
+        const names = `${(0, quote_1.shQuote)(this.names.join(' '))}" \${env_var_names-}"`;
+        return `awk -v names=${names} '${awkProgram}'`;
+    }
+}
+exports.ForwardedEnvironment = ForwardedEnvironment;
+const awkProgram = `BEGIN {
+  q = sprintf("%c", 39)
+  count = split(names, list, " ")
+  for (i = 1; i <= count; i++) wanted[list[i]] = 1
+  for (name in ENVIRON) {
+    if (name !~ /^[A-Za-z_][A-Za-z0-9_]*$/) continue
+    if (name != "CI" && name !~ /^GITHUB_/ && !(name in wanted)) continue
+    value = ENVIRON[name]
+    gsub(q, q q, value)
+    print name "=" q value q
+  }
+}`;
+//# sourceMappingURL=forwarded_environment.js.map
+
+/***/ }),
+
+/***/ 7062:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.rcQuote = exports.shQuote = void 0;
+function shQuote(value) {
+    return `'${value.split("'").join("'\\''")}'`;
+}
+exports.shQuote = shQuote;
+// Quotes `value` as a single word for rc, the Plan 9 shell, which has no
+// escape character: a quote inside a quoted word is written twice.
+function rcQuote(value) {
+    return `'${value.split("'").join("''")}'`;
+}
+exports.rcQuote = rcQuote;
+//# sourceMappingURL=quote.js.map
+
+/***/ }),
+
+/***/ 2097:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.RcSession = void 0;
+const shell_1 = __nccwpck_require__(9044);
+const drawterm_1 = __nccwpck_require__(3785);
+const quote_1 = __nccwpck_require__(7062);
+class RcSession {
+    constructor({ workspace, environment }) {
+        this.workspace = workspace;
+        this.environment = environment;
+    }
+    printCommands(workDirectory, shell, scriptPathInDoubleQuotes) {
+        const workspace = this.workspace.rcCommands(workDirectory).map(quote_1.shQuote);
+        const exec = `exec ${this.shellName(shell)} -e ${drawterm_1.runnerRootInGuest}${scriptPathInDoubleQuotes}`;
+        return [
+            "echo 'flag e +'",
+            this.environment.printRcAssignments,
+            `printf '%s\\n' ${workspace.join(' ')}`,
+            `echo "${exec}"`
+        ];
+    }
+    shellName(shell) {
+        return shell === shell_1.Shell.default ? 'rc' : (0, shell_1.toString)(shell);
+    }
+}
+exports.RcSession = RcSession;
+//# sourceMappingURL=rc_session.js.map
+
+/***/ }),
+
+/***/ 3698:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SharedWorkspace = void 0;
+const drawterm_1 = __nccwpck_require__(3785);
+const quote_1 = __nccwpck_require__(7062);
+// drawterm exports the runner's file system to the guest, live and in both
+// directions, for the duration of the session.
+class SharedWorkspace {
+    constructor(hostHomeDirectory) {
+        this.hostHomeDirectory = hostHomeDirectory;
+    }
+    rcCommands(workDirectory) {
+        const home = (0, quote_1.rcQuote)(this.hostHomeDirectory);
+        const exported = (0, quote_1.rcQuote)(`${drawterm_1.runnerRootInGuest}${this.hostHomeDirectory}`);
+        return [
+            `mkdir -p ${mountPoints}^${home}`,
+            ...this.ancestors.map(directory => this.unionMountPoint(directory)),
+            `bind -c ${exported} ${home}`,
+            `cd ${(0, quote_1.rcQuote)(workDirectory)}`
+        ];
+    }
+    unionMountPoint(directory) {
+        const quoted = (0, quote_1.rcQuote)(directory);
+        return `bind -a ${mountPoints}^${quoted} ${quoted}`;
+    }
+    get ancestors() {
+        const components = this.hostHomeDirectory.split('/').filter(c => c !== '');
+        return components.map((_, index) => `/${components.slice(0, index).join('/')}`);
+    }
+}
+exports.SharedWorkspace = SharedWorkspace;
+// A bind needs an existing directory to bind onto, and the user can only
+// create directories below its own home. A union only adds the names its
+// target lacks, so every directory above the home directory needs one.
+const mountPoints = '$home/cpa/root';
+//# sourceMappingURL=shared_workspace.js.map
+
+/***/ }),
+
+/***/ 6019:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    Object.defineProperty(o, k2, { enumerable: true, get: function() { return m[k]; } });
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SshTransport = void 0;
+const shell_1 = __nccwpck_require__(9044);
+const utility_1 = __nccwpck_require__(2857);
+const vm = __importStar(__nccwpck_require__(2772));
+const quote_1 = __nccwpck_require__(7062);
+class SshTransport {
+    constructor({ user, executor = new utility_1.ExecExecutor() }) {
+        this.user = user;
+        this.executor = executor;
+    }
+    execute(command, options = {}) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return yield this.executor.execute('ssh', ['-t', this.target], {
+                input: Buffer.from(command),
+                silent: options.silent,
+                ignoreReturnCode: options.ignoreReturnCode
+            });
+        });
+    }
+    isReachable(timeout) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const args = ['-t', '-o', `ConnectTimeout=${timeout}`, this.target];
+            const options = { input: Buffer.from('true'), ignoreReturnCode: true };
+            return (yield this.executor.execute('ssh', args, options)) === 0;
+        });
+    }
+    runScript(script, shell, workDirectory) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const sh = this.shellName(shell, '$SHELL');
+            const command = `'cd "${workDirectory}" && exec "${sh}" -e'`;
+            const args = ['-t', this.target, 'sh', '-c', command];
+            return yield this.executor.execute('ssh', args, {
+                input: Buffer.from(script)
+            });
+        });
+    }
+    commandLine(command) {
+        return `ssh -t ${this.target} ${(0, quote_1.shQuote)(command)}`;
+    }
+    // A guest that dies while rebooting never closes the connection, and SSH
+    // would then block for the full TCP retransmission time. ConnectTimeout
+    // doesn't help, it only covers establishing the connection.
+    rebootCommandLine(rebootCommand) {
+        const keepAlive = '-o ServerAliveInterval=5 -o ServerAliveCountMax=3';
+        return `ssh -t ${keepAlive} ${this.target} ${(0, quote_1.shQuote)(rebootCommand)}`;
+    }
+    probeCommandLine(timeout) {
+        return `ssh -t -o ConnectTimeout=${timeout} ${this.target} true`;
+    }
+    runFileFunctionBody(workDirectory, shell) {
+        const workDir = (0, quote_1.shQuote)(workDirectory);
+        const sh = this.shellName(shell, '\\$SHELL');
+        const cd = `mkdir -p '${workDir}' && cd '${workDir}'`;
+        const remote = `"${cd} && exec "${sh}" -e"`;
+        return [
+            '  send_env_opts=""',
+            '  for name in $env_var_names; do',
+            '    send_env_opts="$send_env_opts -o SendEnv=$name"',
+            '  done',
+            `  ssh -t $send_env_opts ${this.target} ${remote} < "$1"`
+        ].join('\n');
+    }
+    shellName(shell, loginShell) {
+        return shell === shell_1.Shell.default ? loginShell : (0, shell_1.toString)(shell);
+    }
+    get target() {
+        return `${this.user}@${vm.Vm.cpaHost}`;
+    }
+}
+exports.SshTransport = SshTransport;
+//# sourceMappingURL=ssh_transport.js.map
+
+/***/ }),
+
 /***/ 2857:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -4872,6 +5438,7 @@ exports.ExecExecutor = ExecExecutor;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const version = {
     operating_system: {
+        '9front': 'v0.0.1',
         dragonflybsd: 'v0.0.2',
         freebsd: 'v0.18.0',
         haiku: 'v0.2.0',
@@ -4933,6 +5500,7 @@ const utility_1 = __nccwpck_require__(2857);
 const clock_1 = __nccwpck_require__(9948);
 const deadline_1 = __nccwpck_require__(5383);
 const vm_file_system_synchronizer_1 = __nccwpck_require__(8544);
+const ssh_transport_1 = __nccwpck_require__(6019);
 class LiveProcess {
     constructor() {
         this.exitCode = null;
@@ -4957,13 +5525,6 @@ class Vm {
         this.hypervisorPath = path.join(hypervisorDirectory.toString(), hypervisorBinary.toString());
         this.executor = executor;
         this.clock = clock;
-        this.vmFileSystemSynchronizer = new vm_file_system_synchronizer_1.DefaultVmFileSystemSynchronizer({
-            input,
-            user: this.user,
-            guestHomeDirectory: this.homeDirectory,
-            hostHomeDirectory: this.hostHomeDirectory,
-            executor
-        });
     }
     static get isRunning() {
         if (this._isRunning !== undefined)
@@ -5055,22 +5616,12 @@ class Vm {
             options = Object.assign(Object.assign({}, defaultOptions), options);
             if (options.log)
                 core.info(`Executing command inside VM: ${command}`);
-            const buffer = Buffer.from(command);
-            const connectTimeout = options.connectTimeout === undefined
-                ? []
-                : ['-o', `ConnectTimeout=${options.connectTimeout}`];
-            return yield this.executor.execute('ssh', ['-t', ...connectTimeout, this.sshTarget], {
-                input: buffer,
-                silent: options.silent,
-                ignoreReturnCode: options.ignoreReturnCode
-            });
+            return yield this.remoteShell.execute(command, options);
         });
     }
-    execute2(args, intput) {
+    runScript(script, shell) {
         return __awaiter(this, void 0, void 0, function* () {
-            return yield this.executor.execute('ssh', ['-t', this.sshTarget].concat(args), {
-                input: intput
-            });
+            return yield this.remoteShell.runScript(script, shell, this.workDirectory);
         });
     }
     synchronizePaths(...excludePaths) {
@@ -5081,6 +5632,25 @@ class Vm {
     synchronizeBack() {
         return __awaiter(this, void 0, void 0, function* () {
             yield this.vmFileSystemSynchronizer.synchronizeBack();
+        });
+    }
+    get vmFileSystemSynchronizer() {
+        var _a;
+        return ((_a = this.vmFileSystemSynchronizer_) !== null && _a !== void 0 ? _a : (this.vmFileSystemSynchronizer_ = this.createVmFileSystemSynchronizer(this.executor)));
+    }
+    get customShellCommands() {
+        return this.remoteShell;
+    }
+    createRemoteShell(executor) {
+        return new ssh_transport_1.SshTransport({ user: this.user, executor });
+    }
+    createVmFileSystemSynchronizer(executor) {
+        return new vm_file_system_synchronizer_1.DefaultVmFileSystemSynchronizer({
+            input: this.input,
+            user: this.user,
+            guestHomeDirectory: this.homeDirectory,
+            hostHomeDirectory: this.hostHomeDirectory,
+            executor
         });
     }
     getIpAddress() {
@@ -5100,17 +5670,15 @@ class Vm {
     isReady() {
         return __awaiter(this, void 0, void 0, function* () {
             core.info('Waiting for VM to be ready...');
-            const ready = (yield this.execute('true', {
-                ignoreReturnCode: true,
-                connectTimeout: this.readinessProbeTimeout
-            })) === 0;
+            const ready = yield this.remoteShell.isReachable(this.readinessProbeTimeout);
             if (ready)
                 core.info('VM is ready');
             return ready;
         });
     }
-    get sshTarget() {
-        return `${this.user}@${Vm.cpaHost}`;
+    get remoteShell() {
+        var _a;
+        return ((_a = this.remoteShell_) !== null && _a !== void 0 ? _a : (this.remoteShell_ = this.createRemoteShell(this.executor)));
     }
     extractHomeDirectory(directory) {
         const components = directory.split(path.sep).slice(0, -2);
@@ -5165,7 +5733,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.DefaultVmFileSystemSynchronizer = exports.commandToShellString = void 0;
+exports.NoopVmFileSystemSynchronizer = exports.DefaultVmFileSystemSynchronizer = exports.commandToShellString = void 0;
 const core = __importStar(__nccwpck_require__(2186));
 const array_prototype_flatmap_1 = __importDefault(__nccwpck_require__(9092));
 const utility_1 = __nccwpck_require__(2857);
@@ -5251,6 +5819,22 @@ class DefaultVmFileSystemSynchronizer {
     }
 }
 exports.DefaultVmFileSystemSynchronizer = DefaultVmFileSystemSynchronizer;
+class NoopVmFileSystemSynchronizer {
+    synchronizePathsCommand() {
+        return noopCommand;
+    }
+    synchronizeBackCommand() {
+        return noopCommand;
+    }
+    synchronizePaths() {
+        return __awaiter(this, void 0, void 0, function* () { });
+    }
+    synchronizeBack() {
+        return __awaiter(this, void 0, void 0, function* () { });
+    }
+}
+exports.NoopVmFileSystemSynchronizer = NoopVmFileSystemSynchronizer;
+const noopCommand = { program: 'true', args: [] };
 function toDirectoryPath(path) {
     return path.endsWith('/') ? path : `${path}/`;
 }

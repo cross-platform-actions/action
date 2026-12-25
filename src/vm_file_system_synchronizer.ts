@@ -132,6 +132,22 @@ export class DefaultVmFileSystemSynchronizer
   }
 }
 
+export class NoopVmFileSystemSynchronizer implements VmFileSystemSynchronizer {
+  synchronizePathsCommand(): Command {
+    return noopCommand
+  }
+
+  synchronizeBackCommand(): Command {
+    return noopCommand
+  }
+
+  async synchronizePaths(): Promise<void> {}
+
+  async synchronizeBack(): Promise<void> {}
+}
+
+const noopCommand: Command = {program: 'true', args: []}
+
 function toDirectoryPath(path: string): string {
   return path.endsWith('/') ? path : `${path}/`
 }

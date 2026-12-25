@@ -1,5 +1,6 @@
 const version = {
   operating_system: {
+    '9front': 'v0.0.1',
     dragonflybsd: 'v0.0.2',
     freebsd: 'v0.18.0',
     haiku: 'v0.2.0',

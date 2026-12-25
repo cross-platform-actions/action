@@ -2,6 +2,7 @@ import {Input} from '../../src/action/input'
 import {SyncDirection} from '../../src/action/sync_direction'
 import {
   DefaultVmFileSystemSynchronizer,
+  NoopVmFileSystemSynchronizer,
   commandToShellString
 } from '../../src/vm_file_system_synchronizer'
 import {Executor} from '../../src/utility'
@@ -105,6 +106,24 @@ describe('DefaultVmFileSystemSynchronizer', () => {
         'user@cross_platform_actions_host:/boot/home/home/runner/',
         '/home/runner'
       ])
+    })
+  })
+})
+
+describe('NoopVmFileSystemSynchronizer', () => {
+  const synchronizer = new NoopVmFileSystemSynchronizer()
+
+  it('synchronizes to the VM with a command doing nothing', () => {
+    expect(synchronizer.synchronizePathsCommand()).toEqual({
+      program: 'true',
+      args: []
+    })
+  })
+
+  it('synchronizes back with a command doing nothing', () => {
+    expect(synchronizer.synchronizeBackCommand()).toEqual({
+      program: 'true',
+      args: []
     })
   })
 })

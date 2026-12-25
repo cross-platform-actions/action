@@ -92,7 +92,7 @@ describe('SshTransport', () => {
     })
 
     it('runs a command in a session that ends when the guest goes away', () => {
-      expect(transport.boundedCommandLine('sudo reboot')).toEqual(
+      expect(transport.rebootCommandLine('sudo reboot')).toEqual(
         'ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 ' +
           `${target} 'sudo reboot'`
       )

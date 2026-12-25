@@ -4,8 +4,6 @@ import * as vm from '../vm'
 import {shQuote} from './quote'
 import {RemoteShell} from './transport'
 
-// Reaches the guest over SSH, through the host alias the action adds to the
-// SSH configuration.
 export class SshTransport implements RemoteShell {
   private readonly user: string
   private readonly executor: Executor
@@ -60,9 +58,9 @@ export class SshTransport implements RemoteShell {
   // A guest that dies while rebooting never closes the connection, and SSH
   // would then block for the full TCP retransmission time. ConnectTimeout
   // doesn't help, it only covers establishing the connection.
-  boundedCommandLine(command: string): string {
+  rebootCommandLine(rebootCommand: string): string {
     const keepAlive = '-o ServerAliveInterval=5 -o ServerAliveCountMax=3'
-    return `ssh -t ${keepAlive} ${this.target} ${shQuote(command)}`
+    return `ssh -t ${keepAlive} ${this.target} ${shQuote(rebootCommand)}`
   }
 
   probeCommandLine(timeout: number): string {
