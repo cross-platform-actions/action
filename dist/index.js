@@ -5029,7 +5029,7 @@ class DrawtermTransport {
             const body = this.runFileFunctionBody(workDirectory, shell);
             const program = `set -eu\nrun_file_in_vm() {\n${body}\n}\nrun_file_in_vm "$1"`;
             const input = Buffer.from(script);
-            return yield this.sh([program, 'sh', '/dev/stdin'], { input });
+            return yield this.sh([program, 'sh', '-'], { input });
         });
     }
     commandLine(command) {

@@ -51,7 +51,7 @@ export class DrawtermTransport implements RemoteShell {
     const program = `set -eu\nrun_file_in_vm() {\n${body}\n}\nrun_file_in_vm "$1"`
     const input = Buffer.from(script)
 
-    return await this.sh([program, 'sh', '/dev/stdin'], {input})
+    return await this.sh([program, 'sh', '-'], {input})
   }
 
   commandLine(command: string): string {
