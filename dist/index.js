@@ -5054,6 +5054,7 @@ class DrawtermTransport {
         return [
             '  session=$(mktemp -d)',
             '  cat "$1" > "$session/script"',
+            '  [ -z "$(tail -c 1 "$session/script")" ] || echo >> "$session/script"',
             ...['  {', ...print, '  } > "$session/session.rc"'],
             `  status=0; ${run} || status=$?`,
             '  rm -rf "$session"; return "$status"'

@@ -133,16 +133,23 @@ describe('DrawtermTransport', () => {
   describe('runScript', () => {
     const run = async (
       shell = Shell.default,
-      env: Record<string, string> = {}
+      env: Record<string, string> = {},
+      script = 'echo foo\n'
     ): Promise<number> =>
       transportWith(new SpawnExecutor({OUT: out, ...env})).runScript(
-        'echo foo\n',
+        script,
         shell,
         '/home/runner/work/repo/repo'
       )
 
     it('hands the script to the guest unchanged', async () => {
       await run()
+
+      expect(read('script')).toEqual('echo foo\n')
+    })
+
+    it('ends the last line of the script, which rc requires', async () => {
+      await run(Shell.default, {}, 'echo foo')
 
       expect(read('script')).toEqual('echo foo\n')
     })
