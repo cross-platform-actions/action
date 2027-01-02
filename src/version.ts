@@ -11,7 +11,7 @@ const version = {
     openindiana: 'v0.1.0'
   },
 
-  resources: 'v2.1.0',
+  resources: 'v3.0.0',
   simh: 'v0.0.1'
 }
 
